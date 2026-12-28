@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kampüs Kafe</title>
+<style>
+@font-face{font-family:Kafe;src:url(/font-1.woff2) format("woff2");font-weight:100 1000}
+@font-face{font-family:Kafe;src:url(/font-2.woff2) format("woff2");font-weight:100 1000;unicode-range:U+0100-02BA,U+1E00-1E9F,U+20A0-20C0}
+:root{--sari:#FFCF33;--ink:#17201C;--yesil:#0B6E4F;--acik:#E4F0EA;--gri:#55605B}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font:18px/1.4 Kafe,system-ui,sans-serif;color:var(--ink);background:#fff;touch-action:manipulation;-webkit-user-select:none;user-select:none;overflow-x:hidden}
+#app{min-height:100%;max-width:480px;margin:auto;padding:20px;display:flex;flex-direction:column;gap:16px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:700;font-size:20px}
+header small{font-weight:500;font-size:16px;color:var(--gri);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+h1{font-size:32px;line-height:1.15;font-weight:750}
+.kart{text-align:center;background:var(--acik);border-radius:24px;padding:20px}
+.resim{height:min(26vh,200px);display:grid;place-items:center}
+.kupa{width:88px;height:100px;background:#fff;border-radius:14px;position:relative}
+.kupa::before{content:"";position:absolute;inset:8px 8px auto;height:28px;border-radius:8px;background:#8A5A3B}
+.kupa::after{content:"";position:absolute;left:84px;top:24px;width:32px;height:44px;border:10px solid #fff;border-left:0;border-radius:0 24px 24px 0}
+.orta{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:8px}
+.sayi{font-size:min(34vw,150px);line-height:1;font-weight:750;font-variant-numeric:tabular-nums}
+.alt{color:var(--gri);font-size:18px}
+.vurgu{background:var(--sari);border-radius:16px;padding:12px 18px;font-weight:700;text-align:center}
+.dugmeler{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px}
+.dikey{grid-auto-flow:row}
+button{font:inherit;font-weight:750;font-size:26px;min-height:84px;padding:10px 16px;border:0;border-radius:28px;background:var(--yesil);color:#fff;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button.ikinci{background:var(--acik);color:var(--yesil)}
+button:active{transform:scale(.96)}button:disabled{opacity:.35;transform:none}
+button:focus-visible,input:focus-visible{outline:4px solid var(--sari);outline-offset:2px}
+input{font:inherit;font-size:24px;width:100%;padding:18px;border:2px solid var(--ink);border-radius:20px;background:#fff;color:var(--ink);user-select:text;-webkit-user-select:text}
+label{font-weight:700;display:block;margin-bottom:8px}
+#kopuk{position:fixed;inset:auto 0 0;background:var(--ink);color:#fff;text-align:center;padding:12px;font-size:16px}
+[hidden]{display:none!important}
+</style></head><body>
+<div id="app"></div><div id="kopuk" hidden>Bağlantı koptu, yeniden deneniyor…</div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s), app = $('#app');
+const depo = { al(k) { try { return sessionStorage.getItem(k) || localStorage.getItem(k) } catch { return null } }, koy(k, v) { try { sessionStorage.setItem(k, v); localStorage.setItem(k, v) } catch { } } };
+let kimlik = depo.al('kimlik'); if (!kimlik) { kimlik = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join(''); depo.koy('kimlik', kimlik) }
+let ad = depo.al('ad') || '', katildi = false, S = null, surum = -1;
+let yerel = 0, yerelGiden = -1, birikmis = 0, sonBasis = 0, turKimligi = '', sonKatilim = 0, imza = '', kilit = 0;
+const ROL = { a: ['Arayüz', 'Siparişi alır, sonucu gösterir. Hesap yapmaz.'], i: ['İş kuralı', 'Hesaplar ve indirime karar verir. Fiyatı bilmez.'], v: ['Veri', 'Fiyatı bilir ve verir. Hesap yapmaz.'] };
+const SIRA = ['a', 'i', 'v', 'i', 'a'];
+
+async function yolla(o) {
+  const govde = JSON.stringify({ ...o, id: kimlik });
+  for (let i = 0; i < 3; i++) { try { const r = await fetch('/api/olay', { method: 'POST', body: govde }); if (r.ok) return true } catch { } await new Promise(r => setTimeout(r, 300)) }
+  return false;
+}
+// el('div','sınıf','yazı' | [çocuklar]) : yazılar hep düz metin olarak eklenir
+function el(tag, sinif, ic) { const e = document.createElement(tag); if (sinif) e.className = sinif; if (Array.isArray(ic)) e.append(...ic.filter(Boolean)); else if (ic != null) e.textContent = ic; return e }
+function dugme(yazi, is, sinif) { const b = el('button', sinif, yazi); b.type = 'button'; b.onclick = is; return b }
+const bas = () => el('header', '', [el('span', '', 'Kampüs Kafe'), el('small', '', ad)]);
+const kupa = () => el('div', 'kart resim', [el('div', 'kupa')]);
+const bekle = (h, p) => [bas(), kupa(), el('div', 'orta', [el('h1', '', h), el('p', 'alt', p)])];
+const ciz = (...c) => app.replaceChildren(...c.flat());
+
+function giris(mesaj) {
+  const f = el('form', 'orta'); f.style.alignItems = 'stretch'; f.style.gap = '18px';
+  const l = el('label', '', 'Adın'), i = el('input'); i.maxLength = 14; i.autocomplete = 'given-name'; i.value = ad; i.id = 'ad'; l.htmlFor = 'ad';
+  const b = el('button', '', 'Katıl');
+  f.append(el('h1', '', 'Kafeye hoş geldin'), el('p', 'alt', mesaj || 'Adın tahtada görünecek.'), el('div', '', [l, i]), b);
+  f.onsubmit = e => { e.preventDefault(); const a = i.value.trim().slice(0, 14); if (!a) { i.focus(); return } ad = a; depo.koy('ad', ad); katildi = true; imza = ''; sonKatilim = Date.now(); yolla({ t: 'katil', ad }); goster() };
+  ciz(el('header', '', [el('span', '', 'Kampüs Kafe')]), f);
+}
+function artir(d) {
+  if (Date.now() - sonBasis < (S.tur >= 3 ? 400 : 60)) return; sonBasis = Date.now(); navigator.vibrate?.(12);
+  if (S.tur === 1) { yerel++; $('.sayi').textContent = yerel; return }
+  if (S.tur === 2) { birikmis++; return }
+  yolla({ t: 'sayi', d, tur: S.tur, oyun: S.oyun });
+}
+function goster() {
+  if (!katildi) { if (imza !== 'giris') { imza = 'giris'; giris() } return }
+  if (S?.atilan?.includes(kimlik)) { if (imza !== 'atildi') { katildi = false; imza = 'giris'; kimlik += Math.floor(Math.random() * 9); depo.koy('kimlik', kimlik); giris('Lütfen kendi adını yaz.') } return }
+  const ben = S?.oyuncular?.[kimlik];
+  if (S?.oyuncular && !ben && Date.now() - sonKatilim > 3000) { sonKatilim = Date.now(); yolla({ t: 'katil', ad }) }
+  const yeniTur = S ? S.oda + '/' + S.oyun : ''; if (yeniTur !== turKimligi) { turKimligi = yeniTur; yerel = 0; yerelGiden = -1; birikmis = 0 }
+  if (!S?.oyuncular || !ben || S.tur === 0) return tek('lobi', () => bekle('Katıldın', 'Tahtaya bak, birazdan başlıyoruz.'));
+  if (S.tur === 6) return tek('son', () => bekle('Teşekkürler', 'Siparişin hazır, afiyet olsun.'));
+  if (S.tur === 5) return katman(ben);
+  if (S.asama === 'hazir') return tek('hazir' + S.tur, () => bekle(S.tur + '. tur', 'Kuralı tahtadan oku, başlamayı bekle.'));
+  const oyna = S.asama === 'oyna', iki = S.tur >= 3;
+  tek('sepet' + S.oyun + S.asama, () => [bas(), kupa(),
+    el('div', 'orta', [el('div', 'sayi', '0'), el('div', 'alt', S.tur === 1 ? 'senin telefonundaki adet' : 'ortak sepetteki adet')]),
+    el('div', 'vurgu', ''),
+    oyna ? el('div', 'dugmeler', iki ? [dugme('−', () => artir(-1), 'ikinci'), dugme('+', () => artir(1))] : [dugme('+1', () => artir(1))]) : null].filter(Boolean));
+  $('.sayi').textContent = S.tur === 1 ? yerel : S.sayac;
+  $('.vurgu').textContent = !oyna ? 'Tur bitti, tahtaya bak' : S.tur === 1 ? `Bas! ${S.kalan} saniye` : S.tur === 2 ? `Herkes aynı sepete ekliyor: ${S.kalan} saniye` : S.sayac === S.hedef ? `${S.hedef} oldu, kimse basmasın!` : `Hedef: tam ${S.hedef}`;
+}
+function tek(k, f) { if (imza === k) return; imza = k; ciz(f()) }
+function katman(ben) {
+  const t = S.takimlar?.[ben.t];
+  if (S.asama === 'hazir') return tek('khazir' + ben.t + (ben.r || ''), () => t ? [bas(), el('div', 'vurgu', t.ad + ' takımı'), el('div', 'orta', [el('p', 'alt', 'Senin katmanın'), el('h1', '', ben.r.map(r => ROL[r][0]).join(' ve ')), el('p', 'alt', ben.r.map(r => ROL[r][1]).join(' '))]), el('div', 'kart', 'Takım arkadaşlarını bul, başlamayı bekle.')] : bekle('Son tur', 'Kuralı tahtadan oku, başlamayı bekle.'));
+  if (!t) return tek('kyok', () => bekle('Az kaldı', 'Bu turu tahtadan izle.'));
+  if (S.asama === 'bitti' || t.bitti) return tek('kbitti' + t.bitti, () => bekle(t.bitti ? t.bitti + '. oldunuz' : 'Tur bitti', t.bitti ? 'Üç siparişi de doğru sırayla geçirdiniz.' : 'Tahtaya bak.'));
+  const rol = SIRA[t.adim], benim = ben.r.includes(rol), s = S.siparisler[t.sip];
+  tek(['k', t.sip, t.adim, t.hata, benim, S.oyun].join('-'), () => {
+    const ust = [bas(), el('div', 'vurgu', `${t.ad} · sipariş ${t.sip + 1}/3`)];
+    if (!benim) return [...ust, el('div', 'orta', [el('p', 'alt', 'Senin katmanın'), el('h1', '', ben.r.map(r => ROL[r][0]).join(' ve ')), el('p', 'alt', ben.r.map(r => ROL[r][1]).join(' '))]), el('div', 'kart', `Sıra şimdi: ${ROL[rol][0]}`)];
+    const gec = sec => () => { if (Date.now() < kilit) return; kilit = Date.now() + 700; app.querySelectorAll('button').forEach(b => b.disabled = true); yolla({ t: 'katman', adim: t.adim, sip: t.sip, sec, oyun: S.oyun }); setTimeout(() => { app.querySelectorAll('button').forEach(b => b.disabled = false) }, 1800) };
+    const metin = `${s.adet} ${s.urun}`; let h, p, d;
+    if (t.adim === 0) [h, p, d] = [metin, 'Müşteri bunu istiyor. Hesaplamak senin işin değil.', [dugme('İş kuralına ilet', gec())]];
+    if (t.adim === 1) [h, p, d] = [metin, 'Fiyatı bilmiyorsun. Bilen katmana sor.', [dugme('Veriye sor', gec())]];
+    if (t.adim === 2) [h, p, d] = [`${s.urun} kaç TL?`, 'İş kuralı soruyor. Doğru fiyatı gönder.', Object.entries(S.fiyatlar).map(([u, f]) => dugme(`${u}: ${f} TL`, gec(u), 'ikinci'))];
+    if (t.adim === 3) [h, p, d] = [`${s.adet} × ${s.fiyat} = ${s.adet * s.fiyat} TL`, 'Kural: 3 ve üzeri siparişte 20 TL indirim. Uygula ya da geç.', [dugme('20 TL indir', gec('indir')), dugme('İndirim yok', gec('yok'), 'ikinci')]];
+    if (t.adim === 4) [h, p, d] = [`Toplam ${s.toplam} TL`, 'İş kuralından sonuç geldi.', [dugme('Müşteriye göster', gec())]];
+    return [...ust, el('div', 'orta', [el('p', 'alt', ROL[rol][0] + ' katmanı, sıra sende'), el('h1', '', h), el('p', 'alt', p), t.hata ? el('p', '', t.hata) : null]), el('div', 'dugmeler dikey', d)];
+  });
+}
+let hataSayisi = 0;
+async function dongu() {
+  try {
+    const r = await fetch('/api/durum?v=' + surum); if (!r.ok) throw 0;
+    if (r.status !== 204) { const j = await r.json(); surum = j.surum; S = j.durum; }
+    hataSayisi = 0;
+  } catch { if (++hataSayisi > 3) surum = -1 }
+  $('#kopuk').hidden = hataSayisi < 4; goster();
+  setTimeout(dongu, 450 + Math.random() * 150);
+}
+setInterval(() => { if (!S) return; // hızlı basışlar toplu gönderilir
+  if (S.tur === 1 && katildi && S.asama !== 'hazir' && yerel !== yerelGiden) { yerelGiden = yerel; yolla({ t: 'yerel', n: yerel, oyun: S.oyun }) }
+  if (S.tur === 2 && birikmis) { const d = birikmis; birikmis = 0; yolla({ t: 'sayi', d, tur: 2, oyun: S.oyun }) } }, 350);
+giris(); imza = 'giris'; dongu();
+</script></body></html>
