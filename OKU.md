@@ -10,9 +10,30 @@ Sınıf telefonla katılır, tahta sunum bilgisayarında açılır. Kimsenin hes
 
 Kurulum, hesap ya da ortak Wi-Fi gerekmez. Bilgisayarda internet olmalı (telefonunun internetini paylaşman yeter).
 
-- Dersten birkaç dakika önce tahtayı açıp kendi telefonunla bir kez dene.
-- Prova yaptıysan ilk ekranda **Listeyi sıfırla** butonuna bas. 3 saatten eski oyun kendiliğinden silinir.
-- Mesajları ücretsiz, herkese açık bir aktarma sunucusu taşır (broker.emqx.io, yedeği broker.hivemq.com). Garantisi yoktur ve mesajlar dışarıdan görülebilir: öğrenciler yalnızca ilk adını ya da takma ad yazsın.
+### Sunumdan önce (5 dakikalık prova, mümkünse sınıfta)
+
+1. Tahtayı sunumda kullanacağın bilgisayarda ve tarayıcıda aç. Gizli pencere kullanma.
+2. Telefonunun Wi-Fi'ını kapat, QR kodu okut, adını yaz.
+3. Turları baştan sona bir kez geç. Sonunda **Yeni oyun**'a bas.
+4. Altta "Telefonlara ulaşılamıyor" yazarsa bilgisayarı telefonunun internetine bağlayıp sayfayı yenile.
+5. Bilgisayarı şarja tak.
+
+### Sınıfta bir şey ters giderse
+
+| Ne oldu | Ne yap |
+|---|---|
+| Tarayıcı kapandı ya da sayfa yenilendi | Aynı adresi yeniden aç. 3 saat içinde oyun kaldığı yerden sürer, oda kodu değişmez |
+| "Tahta başka bir sekmede açık" | **Burada devam et**'e bas |
+| Bir telefon takıldı | O öğrenci sayfayı yenileyip **Katıl**'a bassın, aynı kişi olarak döner |
+| "Tahta bulunamadı" yazan telefon | Tahtadaki QR kodu yeniden okutsun |
+| 3. ya da 4. tur bitmiyor | **Turu bitir** |
+| 5. turda bir takım bekliyor | Sırası gelen kişiyi bulsunlar. Telefonu kapandıysa görev 15 saniye sonra takımdan birine geçer |
+
+### Bilmen gerekenler
+
+- Mesajları ücretsiz, herkese açık üç aktarma sunucusu birlikte taşır (EMQX, Mosquitto, HiveMQ). Biri çökerse diğerleri sürdürür. Garantileri yoktur ve mesajlar dışarıdan görülebilir: öğrenciler yalnızca ilk adını ya da takma ad yazsın.
+- İlk ekranda 90 saniye ses vermeyen telefon listeden düşer, ekranı açılınca kendiliğinden geri gelir.
+- Kalabalık sınıfta (60+) 1. ve 2. turda tahtadaki isimler küçülür.
 - Kod `docs/` klasöründedir. Aşağıdaki bölümler internetsiz yedek yöntemi anlatır.
 
 ## Yedek: başlatma (aynı Wi-Fi'da, internetsiz)

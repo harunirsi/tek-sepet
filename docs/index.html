@@ -29,11 +29,11 @@ button:active{transform:scale(.96)}button:disabled{opacity:.35;transform:none}
 button:focus-visible,input:focus-visible{outline:4px solid var(--sari);outline-offset:2px}
 input{font:inherit;font-size:24px;width:100%;padding:18px;border:2px solid var(--ink);border-radius:20px;background:#fff;color:var(--ink);user-select:text;-webkit-user-select:text}
 label{font-weight:700;display:block;margin-bottom:8px}
-#kopuk{position:fixed;inset:auto 0 0;background:var(--ink);color:#fff;text-align:center;padding:12px;font-size:16px}
+#kopuk{position:fixed;inset:0 0 auto;background:var(--ink);color:#fff;text-align:center;padding:12px;font-size:16px}
 [hidden]{display:none!important}
 </style></head><body>
 <div id="app"></div><div id="kopuk" hidden>Bağlantı koptu, yeniden deneniyor…</div>
-<script src="ag.js"></script>
+<script src="ag.js?v=2"></script>
 <script>
 'use strict';
 const $ = s => document.querySelector(s), app = $('#app');
@@ -45,9 +45,9 @@ const ROL = { a: ['Arayüz', 'Siparişi alır, sonucu gösterir. Hesap yapmaz.']
 const SIRA = ['a', 'i', 'v', 'i', 'a'];
 
 const soru = new URLSearchParams(location.search), oda = (soru.get('o') || '').replace(/[^a-z0-9]/g, '').slice(0, 12);
-let ag = null;
+let ag = null, sira = Date.now(), sonDurum = 0, sonV = 0, uyanik = null;
 async function yolla(o) {
-  const govde = JSON.stringify({ ...o, id: kimlik });
+  const govde = JSON.stringify({ ...o, id: kimlik, sn: ++sira });
   for (let i = 0; i < 8; i++) { if (ag?.yayinla('olay', govde)) return true; await new Promise(r => setTimeout(r, 400)) }
   return false;
 }
@@ -64,7 +64,7 @@ function giris(mesaj) {
   const l = el('label', '', 'Adın'), i = el('input'); i.maxLength = 14; i.autocomplete = 'given-name'; i.value = ad; i.id = 'ad'; l.htmlFor = 'ad';
   const b = el('button', '', 'Katıl');
   f.append(el('h1', '', 'Kafeye hoş geldin'), el('p', 'alt', mesaj || 'Adın tahtada görünecek.'), el('div', '', [l, i]), b);
-  f.onsubmit = e => { e.preventDefault(); const a = i.value.trim().slice(0, 14); if (!a) { i.focus(); return } ad = a; depo.koy('ad', ad); katildi = true; imza = ''; sonKatilim = Date.now(); yolla({ t: 'katil', ad }); goster() };
+  f.onsubmit = e => { e.preventDefault(); const a = i.value.trim().slice(0, 14); if (!a) { i.focus(); return } ad = a; depo.koy('ad', ad); katildi = true; imza = ''; sonKatilim = Date.now(); yolla({ t: 'katil', ad }); ekraniAcikTut(); goster() };
   ciz(el('header', '', [el('span', '', 'Kampüs Kafe')]), f);
 }
 function artir(d) {
@@ -112,11 +112,31 @@ function katman(ben) {
   });
 }
 let sonBagli = Date.now();
+async function ekraniAcikTut() {
+  if (!katildi || document.visibilityState !== 'visible' || (uyanik && !uyanik.released)) return;
+  try { uyanik = await navigator.wakeLock?.request('screen') } catch { }
+}
+function durumGeldi(t) {
+  let y; try { y = JSON.parse(t) } catch { return }
+  if (!(y.v > sonV || sonV - y.v > 60000)) return; // diğer sunucudan gelen kopya ya da eski mesaj
+  sonV = y.v; sonDurum = Date.now(); S = y; goster();
+}
 function basla() {
   if (!oda) return ciz(bas(), kupa(), el('div', 'orta', [el('h1', '', 'QR kodu okut'), el('p', 'alt', 'Tahtadaki QR kodla gir.')]));
   giris(); imza = 'giris';
-  ag = agBaglan(Number(soru.get('s')) || 0, oda, { konu: 'durum', mesaj: t => { try { S = JSON.parse(t) } catch { return } goster() } });
-  setInterval(() => { if (ag.acik) sonBagli = Date.now(); $('#kopuk').hidden = Date.now() - sonBagli < 3000; goster() }, 300);
+  const acilis = Date.now();
+  ag = agBaglan(oda, { konu: 'durum', mesaj: durumGeldi });
+  setInterval(() => {
+    const simdi = Date.now();
+    if (ag.acik) sonBagli = simdi;
+    const uyari = simdi - sonBagli > 4000 ? 'İnternet bağlantısı yok, yeniden deneniyor…'
+      : !sonDurum && simdi - acilis > 10000 ? 'Tahta bulunamadı. Tahtadaki QR kodu yeniden okut.'
+      : sonDurum && simdi - sonDurum > 12000 ? 'Tahtadan ses gelmiyor, bekleniyor…' : '';
+    $('#kopuk').textContent = uyari; $('#kopuk').hidden = !uyari;
+    goster();
+  }, 300);
+  setInterval(() => { if (katildi) ag.yayinla('olay', JSON.stringify({ t: 'nabiz', id: kimlik, sn: ++sira })) }, 4000);
+  document.addEventListener('visibilitychange', ekraniAcikTut);
 }
 setInterval(() => { if (!S) return; // hızlı basışlar toplu gönderilir
   if (S.tur === 1 && katildi && S.asama !== 'hazir' && yerel !== yerelGiden) { yerelGiden = yerel; yolla({ t: 'yerel', n: yerel, oyun: S.oyun }) }

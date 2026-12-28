@@ -44,13 +44,16 @@ label{font-size:1.3rem;font-weight:700}
 .ders{align-self:center;background:var(--ink);color:#fff;border-radius:3rem;padding:4rem 5rem;display:grid;gap:1.4rem}.ders h2{font-size:4rem;line-height:1.12;max-width:20em}.ders p{font-size:2.1rem;max-width:36em}.ders strong{color:var(--sari)}
 .hazir{align-self:center;background:var(--acik);border-radius:3rem;padding:4rem 5rem;font-size:2.4rem;line-height:1.4}.hazir ol{padding-left:1.4em;display:grid;gap:1rem}
 .son{align-self:center;display:grid;grid-template-columns:repeat(5,1fr);gap:1.4rem}.son div{border-radius:2rem;padding:2rem;min-height:24rem;background:var(--acik)}.son div:nth-child(2){background:var(--sari)}.son div:nth-child(4){background:var(--yesil);color:#fff}.son div:nth-child(5){background:var(--ink);color:#fff}.son h2{font-size:2.2rem;line-height:1.15;margin-bottom:1rem}
+#uyari{position:fixed;inset:auto 0 0;background:var(--ink);color:#fff;text-align:center;padding:1rem 2rem;font-size:1.6rem;z-index:2}
+#pasif{position:fixed;inset:0;background:#fff;z-index:3;display:grid;place-content:center;justify-items:center;gap:2rem;text-align:center}
 [hidden]{display:none!important}
 </style></head><body>
 <header><div><h1 id="baslik"></h1><p id="kural"></p></div><div id="sure" hidden></div></header>
 <main id="sahne"></main>
+<div id="uyari" hidden></div><div id="pasif" hidden><h1>Tahta başka bir sekmede açık</h1><button id="geriAl">Burada devam et</button></div>
 <footer><nav id="nav"></nav><button class="sade" id="geri">Geri</button><button class="sade" id="tekrar">Turu tekrarla</button><button id="ileri"></button></footer>
 <script src="qrcode.js"></script>
-<script src="ag.js"></script>
+<script src="ag.js?v=2"></script>
 <script>
 'use strict';
 const $ = s => document.querySelector(s), sahne = $('#sahne');
@@ -74,16 +77,30 @@ const al = v => typeof v === 'function' ? v() : v, sahip = (o, k) => typeof k ==
 
 function turHazirla() { S.oyun++; S.asama = 'hazir'; S.sayac = 0; S.yerel = {}; S.gunluk = []; S.bozan = null; S.takimlar = []; S.kalan = TUR[S.tur].sure || 0; tutulan = 0; if (S.tur === 5) takimKur() }
 function takimKur() {
-  const ids = Object.keys(S.oyuncular); for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[ids[i], ids[j]] = [ids[j], ids[i]] }
+  const ids = Object.keys(S.oyuncular).filter(id => aktif(id)); for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[ids[i], ids[j]] = [ids[j], ids[i]] }
   const n = Math.min(8, Math.max(1, Math.floor(ids.length / 3))), uye = Array.from({ length: n }, () => []);
   ids.forEach((id, i) => uye[i % n].push(id)); S.takimlar = uye.map((_, i) => ({ ad: TAKIM[i], sip: 0, adim: 0, hata: '', bitti: 0 }));
-  for (const id of ids) delete S.oyuncular[id].t;
+  for (const id in S.oyuncular) { delete S.oyuncular[id].t; delete S.oyuncular[id].r }
   uye.forEach((u, t) => { u.forEach((id, j) => { S.oyuncular[id].t = t; S.oyuncular[id].r = u.length >= 3 ? ['aiv'[j % 3]] : [...'aiv'].filter((_, r) => r % u.length === j) }) });
+}
+const gorulme = new Map(), gorulenOlay = new Set();
+const aktif = (id, sure = 15000) => Date.now() - (gorulme.get(id) || 0) < sure;
+function takimaKat(id) {
+  const boy = S.takimlar.map((_, k) => Object.values(S.oyuncular).filter(p => p.t === k).length), k = boy.indexOf(Math.min(...boy));
+  S.oyuncular[id].t = k; S.oyuncular[id].r = ['aiv'[boy[k] % 3]];
+}
+// sırası gelen katmandaki herkesin telefonu kapandıysa görevi takımdan bağlı birine ver
+function takimKurtar() {
+  S.takimlar.forEach((t, k) => {
+    if (t.bitti) return;
+    const uye = Object.entries(S.oyuncular).filter(([id, p]) => p.t === k && aktif(id)), rol = SIRA[t.adim];
+    if (uye.length && !uye.some(([, p]) => p.r.includes(rol))) { uye[0][1].r = [...uye[0][1].r, rol]; kirli = true }
+  });
 }
 function ileri() {
   if (S.tur === 0) { S.tur = 1; turHazirla() }
   else if (S.tur === 6) return;
-  else if (S.asama === 'hazir') { if (S.tur === 5) takimKur(); S.asama = 'oyna'; if (TUR[S.tur].sure) bitis = Date.now() + TUR[S.tur].sure * 1000 }
+  else if (S.asama === 'hazir') { if (S.tur === 5) { if (!Object.values(S.oyuncular).some(p => p.t !== undefined)) takimKur(); else for (const id in S.oyuncular) if (S.oyuncular[id].t === undefined && aktif(id)) takimaKat(id) } S.asama = 'oyna'; if (TUR[S.tur].sure) bitis = Date.now() + TUR[S.tur].sure * 1000 }
   else if (S.asama === 'oyna') S.asama = 'bitti';
   else { S.tur++; turHazirla() }
   kirli = true; ciz();
@@ -92,7 +109,7 @@ function geri() { if (!S.tur) return; if (S.asama === 'hazir' || S.tur === 6) S.
 
 function isle(o) {
   if (!o || typeof o.id !== 'string' || !/^[0-9a-f]{8,40}$/.test(o.id)) return;
-  if (o.t === 'katil') { if (S.atilan.includes(o.id)) return; const ad = String(o.ad || '').trim().slice(0, 14) || 'Adsız'; if (sahip(S.oyuncular, o.id)) S.oyuncular[o.id].ad = ad; else if (Object.keys(S.oyuncular).length < 200) S.oyuncular[o.id] = { ad }; kirli = true; return }
+  if (o.t === 'katil') { if (S.atilan.includes(o.id)) return; const ad = String(o.ad || '').trim().slice(0, 14) || 'Adsız'; if (sahip(S.oyuncular, o.id)) S.oyuncular[o.id].ad = ad; else if (Object.keys(S.oyuncular).length < 200) { S.oyuncular[o.id] = { ad }; if (S.tur === 5 && S.takimlar.length) takimaKat(o.id) } kirli = true; return }
   if (!sahip(S.oyuncular, o.id) || o.oyun !== S.oyun) return;
   const p = S.oyuncular[o.id];
   if (o.t === 'yerel' && S.tur === 1) { S.yerel[o.id] = Math.max(0, Math.min(999, o.n | 0)); kirli = true; return } // son basışlar süre bitince de gelebilir
@@ -120,7 +137,7 @@ function ciz() {
   const sure = $('#sure'); sure.hidden = !(S.asama === 'oyna' && (T.sure || tutulan)); sure.textContent = T.sure ? S.kalan + ' sn' : 'Kıpırdamayın!';
   $('#nav').replaceChildren(...TUR.map((t, i) => el(i === S.tur ? 'b' : 'span', '', t.ad)));
   $('#ileri').textContent = S.tur === 0 ? 'Başlayalım' : S.asama === 'hazir' ? 'Turu başlat' : S.asama === 'oyna' ? 'Turu bitir' : S.tur === 5 ? 'Kapanış' : 'Sonraki tur';
-  $('#ileri').hidden = S.tur === 6; $('#geri').hidden = S.tur === 0; $('#tekrar').hidden = S.asama !== 'bitti';
+  $('#ileri').hidden = S.tur === 6; $('#geri').hidden = S.tur === 0; $('#tekrar').hidden = S.asama !== 'bitti' && S.tur !== 6; $('#tekrar').textContent = S.tur === 6 ? 'Yeni oyun' : 'Turu tekrarla';
   if (S.tur === 0) return lobi();
   if (S.tur === 6) { cizim = 'son'; return sahne.replaceChildren(el('div', 'son', [['setState', 'Herkesin sayısı kendi telefonunda kaldı.'], ['Riverpod', 'Tek sepete herkes bağlandı.'], ['Cubit', 'Fonksiyon çağrıldı, sayı yayınlandı.'], ['BLoC', 'Her değişikliğin bir olayı vardı.'], ['Katmanlı mimari', 'Her katman kendi işini yaptı.']].map(([h, p]) => el('div', '', [el('h2', '', h), el('p', '', p)])))) }
   if (S.asama === 'hazir') { cizim = 'hazir'; return sahne.replaceChildren(el('div', 'hazir', [el('ol', '', al(T.h).map(x => el('li', '', x)))])) }
@@ -159,24 +176,46 @@ function qr() {
 }
 // ---- telefonlarla konuşma ----
 const SAKLA = 'teksepet-tahta';
-let ag = null, oda = '', sunucu = 0, sonYayin = 0;
+let ag = null, oda = '', sonYayin = 0, surumNo = 0, etkin = true, sonBagli = Date.now(), uyanik = null;
 const rastgele = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
-function adresYaz() { const u = new URL('./', location.href); u.search = 'o=' + oda + (sunucu ? '&s=' + sunucu : ''); S.adres = u.href }
-function sifirla() { const { hedef, adres } = S; S = { ...yeniDurum(), hedef, adres }; cizim = ''; kirli = true }
+function adresYaz() { const u = new URL('./', location.href); u.search = 'o=' + oda; S.adres = u.href }
+function sifirla() { const { hedef, adres } = S; S = { ...yeniDurum(), hedef, adres }; cizim = ''; tutulan = 0; kirli = true }
+function kaydet() { if (etkin) try { localStorage.setItem(SAKLA, JSON.stringify({ S, oda, zaman: Date.now() })) } catch { } }
+async function ekraniAcikTut() {
+  if (document.visibilityState !== 'visible' || (uyanik && !uyanik.released)) return;
+  try { uyanik = await navigator.wakeLock?.request('screen') } catch { }
+}
 function yayinla() {
   // herkese açık sunucuda kalıcı duran mesaja isim yazılmaz: telefonlara yalnızca takım ve rol gerekir
   const herkese = { ...S, yerel: undefined, gunluk: undefined, bozan: undefined, adres: undefined, oyuncular: Object.fromEntries(Object.entries(S.oyuncular).map(([id, p]) => [id, { t: p.t, r: p.r }])) };
-  try { localStorage.setItem(SAKLA, JSON.stringify({ S, oda, sunucu, zaman: Date.now() })) } catch { }
+  kaydet();
   sonYayin = Date.now();
-  return ag.yayinla('durum', JSON.stringify(herkese), true);
+  surumNo = Math.max(surumNo + 1, Date.now());
+  return ag.yayinla('durum', JSON.stringify({ ...herkese, v: surumNo }));
 }
-function baglan() {
-  let oldu = false;
-  ag = agBaglan(sunucu, oda, { konu: 'olay', mesaj: t => { try { isle(JSON.parse(t)) } catch { } }, hazir: () => { oldu = true; kirli = true } });
-  // bu sunucu hiç açılmazsa diğerini dene (QR kod da değişir)
-  setTimeout(() => { if (oldu) return; ag.kapat(); sunucu = (sunucu + 1) % AG_SUNUCULARI.length; adresYaz(); cizim = ''; kirli = true; baglan() }, 8000);
+function olayGeldi(metin) {
+  let o; try { o = JSON.parse(metin) } catch { return }
+  if (!etkin || !o || typeof o.id !== 'string') return;
+  const anahtar = o.id + ':' + o.sn;
+  if (gorulenOlay.has(anahtar)) return; // diğer sunucudan gelen kopya
+  gorulenOlay.add(anahtar);
+  if (gorulenOlay.size > 30000) gorulenOlay.clear();
+  gorulme.set(o.id, Date.now());
+  if (o.t !== 'nabiz') isle(o);
+  if (S.tur === 5 && S.takimlar.length && Object.hasOwn(S.oyuncular, o.id) && S.oyuncular[o.id].t === undefined) { takimaKat(o.id); kirli = true }
+  // tahta arka plandayken zamanlayıcı yavaşlar: gelen mesajla da yayınla
+  if (Date.now() - sonYayin > 1000) yayinla();
 }
+function baglan() { ag = agBaglan(oda, { konu: 'olay', mesaj: olayGeldi, hazir: () => { kirli = true } }) }
 function dongu() {
+  if (!etkin) return;
+  if (ag.acik) sonBagli = Date.now();
+  const kopuk = Date.now() - sonBagli > 8000;
+  $('#uyari').hidden = !kopuk;
+  if (kopuk) $('#uyari').textContent = 'Telefonlara ulaşılamıyor. İnterneti kontrol et; bu ağ engelliyorsa telefonunun internetini paylaş.';
+  // ilk ekranda uzun süredir ses vermeyen telefonu listeden düş (geri gelirse kendiliğinden katılır)
+  if (S.tur === 0 && ag.acik) for (const id in S.oyuncular) if (!aktif(id, 90000)) { delete S.oyuncular[id]; kirli = true }
+  if (S.tur === 5 && S.asama === 'oyna') takimKurtar();
   if (S.asama === 'oyna') {
     if (TUR[S.tur].sure) { const k = Math.max(0, Math.ceil((bitis - Date.now()) / 1000)); if (k !== S.kalan) { S.kalan = k; kirli = true } if (!k) { S.asama = 'bitti'; kirli = true } }
     if (tutulan && Date.now() - tutulan >= 3000) { S.asama = 'bitti'; S.bozan = null; kirli = true }
@@ -186,16 +225,28 @@ function dongu() {
   document.title = ag.acik ? 'Tek Sepet, Bütün Sınıf' : 'Bağlanıyor…';
   setTimeout(dongu, 250);
 }
-$('#ileri').onclick = ileri; $('#geri').onclick = geri; $('#tekrar').onclick = () => { turHazirla(); kirli = true; ciz() };
+let sonTik = 0;
+$('#ileri').onclick = () => { if (Date.now() - sonTik < 600) return; sonTik = Date.now(); ileri() }; // çift tık turu atlamasın
+$('#geri').onclick = geri;
+$('#tekrar').onclick = () => { if (S.tur === 6) sifirla(); else { turHazirla(); kirli = true } ciz() };
+// aynı tarayıcıda ikinci tahta açılırsa eskisi durur, yoksa iki tahta oyunu karıştırır
+const kanal = 'BroadcastChannel' in window ? new BroadcastChannel(SAKLA) : null, sekme = Math.random().toString(36).slice(2);
+if (kanal) kanal.onmessage = e => { if (e.data === sekme || !etkin) return; etkin = false; ag.kapat(); $('#pasif').hidden = false; document.title = 'Tahta başka sekmede' };
+$('#geriAl').onclick = () => location.reload();
+addEventListener('pagehide', kaydet);
+document.addEventListener('visibilitychange', ekraniAcikTut);
 (() => {
   try {
     const k = JSON.parse(localStorage.getItem(SAKLA));
     if (k) {
-      oda = k.oda; sunucu = k.sunucu || 0;
+      oda = k.oda;
       // 3 saatten eski oyun (ör. evdeki prova) geri yüklenmez
       if (Date.now() - k.zaman < 3 * 3600e3) { S = k.S; bitis = Date.now() + S.kalan * 1000; if (S.tur >= 3 && S.sayac === S.hedef) tutulan = Date.now() }
     }
   } catch { }
-  oda ||= rastgele(); adresYaz(); baglan(); ciz(); dongu();
+  oda ||= rastgele(); adresYaz();
+  for (const id in S.oyuncular) gorulme.set(id, Date.now()); // yeniden açılışta herkese süre tanı
+  kanal?.postMessage(sekme);
+  baglan(); ciz(); ekraniAcikTut(); dongu();
 })();
 </script></body></html>
